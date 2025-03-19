@@ -12,6 +12,21 @@ editor: visual
 
 # Introduction
 
+```{r loading-data}
+#|echo: FALSE
+#|eval: TRUE
+#|include: TRUE
+setwd("D:/UMASS Amherst DACSS/Machine_Learning/Final_Project")
+library(tidyverse)
+library(tidymodels)
+library(bonsai)
+
+FSS_2023 <- read.csv("data/2023_FSS_Data.csv")
+FSS_2023 <- FSS_2023 |>
+  select(HETENURE, PTDTRACE, PEEDUCA, HRPOOR, HES9, HES1A, HES1B,
+         HES1C, HETS2O, HETS4O, HETS6O, HES8B, HETS8CO, HETS8DO, HESS4, HESSM4, HESH2, HESHF2, HESHM2)
+```
+
 The purpose of this project will be to predict likelihood of home ownership based on responses to demographic and food insecurity questions. The data that we will be manipulating and modeling is the [2023 Food Security Supplement Dataset](https://census.gov/data/datasets/time-series/demo/cps/cps-supp_cps-repwgt/cps-food-security.html#cpssupps) released by the USDA. This data is collected by a survey administered by the Department of Commerce, Bureau of the Census in December, alongside the monthly Current Population Survey (monthly labor force survey that the U.S\> Department of Commence administers). This survey is offered yearly to participants who had responded to the monthly survey.
 
 The cases in this data-set are individuals, who generally answer as the head of their household.
@@ -20,9 +35,79 @@ Previously, for my DACSS 603 final project, I had aggregated the previous year's
 
 Here are the following variables that we will be including in our analysis:
 
-Home Ownership: Either HETENURE or HEHOUSUT. HETENURE asks, "Are your living quarters" with the possible responses being 1: Owned or being bought by household member. 2: Rented for Cash. 3: Occupied without payment or cash. HEHOUSUT asks "Type of housing unit" which has 12 possible responses (NEED TO PICK, not sure how classification models will handle a target variable with many possible choices, I assume if I use HEHOUSUT I will need more predictor variables)
+## Home Ownership
 
-Race: PTDTRACE, has 25 possible responses as it assesses ethnic and racial makeup of entire household. May recode to condense responses. for my previous project I condensed this to white only household and non-white household (1 and 0) but this may be too simplistic.
+Either HETENURE or HEHOUSUT. HETENURE asks, "Are your living quarters" with the possible responses being 1: Owned or being bought by household member. 2: Rented for Cash. 3: Occupied without payment or cash (-1 is NA).
+
+```{r}
+table(FSS_2023$HETENURE)
+```
+
+We will test correlations between our outcome variable and our predictor variables to see if the missing data is not ranodm. if For this, we will code this into a factor categorical variable, either 2 (we will combine response 2 and response 3 as response 3 is very small), or 3 (if data seems to be missing not at random). If there doesn't seem to be a correlation, then we will assume missing completely at random and move from there.
+
+## Race:
+
+PTDTRACE, has 25 possible responses as it assesses ethnic and racial makeup of entire household. The values are (-1 is NA):\
+
+1.  White Only
+
+2.  Black Only
+
+3.  American Indian, Alaskan Native Only
+
+4.  Asian Only
+
+5.  Hawaiian/Pacific Islander Only
+
+6.  White-Black
+
+7.  White-AI
+
+8.  White-Asian
+
+9.  White-HP
+
+10. Black-AI
+
+11. Black-Asian
+
+12. Black-HP
+
+13. AI-Asian
+
+14. AI-HP
+
+15. Asian-HP
+
+16. W-B-AI
+
+17. W-B-A
+
+18. W-B-HP
+
+19. W-AI-A
+
+20. W-AI-HP
+
+21. W-A-HP
+
+22. B-AI-A
+
+23. W-B-AI-A
+
+24. W-AI-A-HP
+
+25. Other 3 Race Combinations
+
+26. Other 4 and 5 Race Combinations
+
+These are a lot of options. Let's see the frequency of the responses
+
+```{r PTDTRACE-frequency-responses}
+table(FSS_2023$PTDTRACE)
+```
+
+Responses 3, 5-26 are very small. Response 3 (American Indian only) and 5 (Hawaiian/Pacific Islander only) will be combined into a more general Indigenous only category, and responses 6-26 will be consolidated into a Mixed category . This will now result in 6 factor categorical variable, with -1 being category Unknown. To
 
 Education: PEEDUCA, Highest level of schooling achieved, there are 16 options for this from less than 1st grade up to doctoral degree.
 
@@ -40,17 +125,46 @@ HETS4O: "Out variable that represent amount spent by the household at stores oth
 
 HETS6O: "Out variable that represents the amount spent by the household for food at restaurants, fast food places, cafeterias and vending machines last week." This is a numerical variable, important to note that responses are rounded (responses that are 1-7 rounded to 4, responses that are greater than this are rounded to the nearest 10)
 
-HES8B: "In order to buy just enough food to meet (your needs/the needs of your household), would you need to spend more than you do now, or could you spend less?" Categorical variable that has the responses (1: More, 2: Less, 3: Same)
+## HES8B
 
-HETS8CO: "Out variable that represents how much MORE would need to be spent each week to buy just enough food to meet household needs." This is a numerical variable, important to note that responses are rounded (responses that are 1-7 rounded to 4, responses that are greater than this are rounded to the nearest 10)
+"In order to buy just enough food to meet (your needs/the needs of your household), would you need to spend more than you do now, or could you spend less?" Categorical variable that has the responses (1: More, 2: Less, 3: Same, -1 for blank, -2 for Don't Know, -3 for refused, -9 for no response) We will group these NAs, as the values that aren't -1 are quite small.
 
-HETS8DO: "Out variable that represents how much LESS could be spent each week and still buy just enough food to meet household needs." This is a numerical variable, important to note that responses are rounded (responses that are 1-7 rounded to 4, responses that are greater than this are rounded to the nearest 10).\
+```{r}
+table(FSS_2023$HES8B)
+table(FSS_2023$HES8B > 0)
+```
+
+## HETS8CO
+
+"Out variable that represents how much MORE would need to be spent each week to buy just enough food to meet household needs." This is a numerical variable, important to note that responses are rounded (responses that are 1-7 rounded to 4, responses that are greater than this are rounded to the nearest 10, with -1 being blank, -2 being don't know, -3 being refused.)
+
+```{r}
+table(FSS_2023$HETS8CO)
+table(FSS_2023$HETS8CO > 0)
+```
+
+We see that the number of responses greater than 0 is 11266; the difference in responses with HES8B is 11631 - 11266 = 365. We know that 3 respondents refused to answer, so the 362 responses don't knows match up for our data.
+
+## HETS8DO
+
+"Out variable that represents how much LESS could be spent each week and still buy just enough food to meet household needs." This is a numerical variable, important to note that responses are rounded (responses that are 1-7 rounded to 4, responses that are greater than this are rounded to the nearest 10, with -1 being blank, -2 being don't know, -3 is refused, and -9 is no response).\
+
+```{r}
+table(FSS_2023$HETS8DO)
+table(FSS_2023$HETS8DO > 0)
+```
+
+IN HES8, The number of responses that said less was 20066. 20066 - 19446 = 620. There are 28 respondents who refused, so this matches our data of 592.
+
+Additionally, we know that 11266 (Respondents who gave a value for more) + 19446 (respondents who gave a value for less) + 37233 = 67,945. We have 68930 valid responses to HES8, and 985 responses where a numeric value for more or less money is not provided. Therefore, we will give these "missing" values a constant value, and create a second indicator variable that states the presence of this constant value. For the rest of the missing values (where there is no response), we will code these as 0, but include an indicator variable that states that the value is missing. These indicator variables will be binary numeric/categorical (depending on our type of model).
+
+HES8B, HETS8CO, and HETS8DO will be combined into one variable. This variable will be recoded into numeric.
 
 NOTE: Not sure how to incorporate both of the above variables, since they are conditional responses to a previous question.
 
 HESS4: "(I/we) couldn't afford to eat balanced meals. Was that OFTEN, SOMETIMES, or NEVER true for (you/your household) in the last 12 months?" Categorical Variable where responses are (1: Often True, 2: Sometimes True, 3: Never True, rest are NA)
 
-HESSM4: "Did this ever happen in the last 30 days?" Question that is only answered if HESS4 has response 1 or 2. Same options (1: Often True, 2: Sometimes True, 3: Never True, rest are NA)
+HESSM4: "Did this ever happen in the last 30 days?" Question that is only answered if HESS4 has response 1 or 2. Same options (1: Often True, 2: Sometimes True, 3: Never True, rest are NA). For this and HESS4, we will have these as an interaction term as HESSM4 is conditional to HESS4.
 
 HESH2: "In the last 12 months did (you/you or other adults in your household) ever cut the size of your meals or skip meals because there wasn't enough money for food?" Binary Categorical Variable, where 1 is True and 0 is False.
 
@@ -60,19 +174,11 @@ HESHM2: "Now think about the last 30 days. During that time did (you/you or othe
 
 # Loading Data and Summary Stats
 
-```{r}
-library(tidyverse)
+```{r filtering-relevant-variables}
 
-FSS_2023 <- read.csv("data/2023_FSS_Data.csv")
 ```
 
-```{r}
-FSS_2023 <- FSS_2023 |>
-  select(HETENURE, HEHOUSUT, PTDTRACE, PEEDUCA, HRPOOR, HES9, HES1A, HES1B,
-         HES1C, HETS2O, HETS4O, HETS6O, HES8B, HETS8CO, HETS8DO, HESS4, HESSM4, HESH2, HESHF2, HESHM2)
-```
-
-```{r}
+```{r basic-summary-statistics}
 summary(FSS_2023)
 
 #Note,I did not clean out the data yet.
