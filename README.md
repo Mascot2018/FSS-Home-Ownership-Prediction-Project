@@ -4,6 +4,9 @@
 ## Project Purpose
 This project seeks to predict home-ownership using several demographic and food insecurity measures, comparing performance across various models. To achieve this, three machine learning algorithms were selected and implemented using R.
 
+## Data Source
+[FSS 2023 CPS Supplement](https://census.gov/data/datasets/time-series/demo/cps/cps-supp_cps-repwgt/cps-food-security.html#cpssupps)
+
 ## Packages used
 - tidyverse
 - data.table
