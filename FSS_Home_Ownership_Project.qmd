@@ -1,5 +1,5 @@
 ---
-title: "Final Project"
+title: "Predicting Home Ownership using the CPS-FSS Dataset"
 author: "Kaushik Suryanarayanan"
 format: pdf
 editor: visual
@@ -7,12 +7,29 @@ editor: visual
 
 # Introduction
 
+The purpose of this project will be to predict likelihood of home ownership based on responses to demographic and food insecurity questions. The data that we will be manipulating and modeling is the [2023 Food Security Supplement Dataset](https://census.gov/data/datasets/time-series/demo/cps/cps-supp_cps-repwgt/cps-food-security.html#cpssupps) released by the USDA. This data is collected by a survey administered by the Department of Commerce, Bureau of the Census in December, alongside the monthly Current Population Survey (monthly labor force survey that the U.S. Department of Commence administers). This survey is offered yearly to participants who had responded to the monthly survey.
+
+The cases in this data-set are individuals, who generally answer as the head of their household.
+
+One of the major challenges with this dataset is the tremendous amount of food security variables in this dataset; additionally, a lot of these variables are conditional to one another and have sparse responses (many of these will have \>50% "missing" responses that are not at random). As such, attempting to predict food insecurity using this dataset can be quite difficult and cumbersome, whereas HETENURE has relatively fewer "missing" values (answered by \~80% of respondents), while still providing potentially useful predictions (do food insecurity measures have a predictive effect on home ownership).
+
+Now, let's load our relevant packages and data. Note that all models and model evaluations are loaded from pre-saved RData files; this is to limit processing time as some of our models (for example, the SVM) are very computationally expensive and will take hours (if not days) to run.
+
+```{r set-wd}
+#| echo: FALSE
+#| eval: TRUE
+#| output: FALSE
+setwd("D:/Data Science Projects/FSS_Home_Ownership")
+```
+
 ```{r loading-data}
 #| echo: TRUE
 #| eval: TRUE
 #| output: FALSE
-setwd("D:/UMASS Amherst DACSS/Machine_Learning/Final_Project")
+
 library(tidyverse)
+library(data.table)
+library(gt)
 library(tidymodels)
 library(bonsai)
 library(future)
@@ -30,19 +47,72 @@ lapply(file_list, function(f) {
 }) #Loads all of our relevant files, some are very expensive to output so this speeds up the process.
 ```
 
+Below will be a summary of our dataset.
+
 ```{r initial-sum-check}
 summary(FSS_2023)
 ```
 
-I AM USING A GRACE DAY ON THIS FINAL PROJECT.
+{{< pagebreak >}}
 
-The purpose of this project will be to predict likelihood of home ownership based on responses to demographic and food insecurity questions. The data that we will be manipulating and modeling is the [2023 Food Security Supplement Dataset](https://census.gov/data/datasets/time-series/demo/cps/cps-supp_cps-repwgt/cps-food-security.html#cpssupps) released by the USDA. This data is collected by a survey administered by the Department of Commerce, Bureau of the Census in December, alongside the monthly Current Population Survey (monthly labor force survey that the U.S\> Department of Commence administers). This survey is offered yearly to participants who had responded to the monthly survey.
+```{r variable-descriptors}
+#| label: tbl-Variable-Descriptors
+#| tbl-cap: "Descriptions of Variables used in analysis pre-Transformation."
+#| echo: FALSE
+#| eval: TRUE
+desc <- c("Outcome Variable: Home Ownership", 
+          "Predictor Variable: Race",
+          "Predictor Variable: Education",
+          "Predictor Variable: Poor (Household income at or below 185% of poverty line)",
+          "Predictor Variable: Able to afford food last 12 Months.",
+          "Predictor Variable: Bought food from supermarket/grocery store last week?",
+          "Predictor Variable: Bought food from non-grocery store/market last week?",
+          "Predictor Variable: Bought food from restaurant/convenience store last week?",
+          "Predictor Variable: Amount spent at the grocery store.",
+          
+          "Predictor Variable: Amount bought from non-grocery store/market last week.",
+          "Predictor Variable: Amount bought from restaurant/convenience store last week.",
+          "Predictor Variable: Do you have spend just enough to meet your household needs/do you need to spend more or less?",
+          "Predictor Variable: How much more do you need to spend to meet your household needs?",
+          "Predictor Variable: How much less do you need to spend to meet your household needs?",
+          "Predictor Variable: Couldn't afford to eat balanced meals (Last 12 months)",
+          "Predictor Variable: Couldn't afford to eat balanced meals (Last 30 days)",
+          "Predictor Variable: Cut size or skipped meals in household (Last 12 months).",
+          "Predictor Variable: Cut size or skipped meals in household (Last 30 days).")
 
-The cases in this data-set are individuals, who generally answer as the head of their household.
+Variable <- data.table(
+  Variable.Name = colnames(FSS_2023),
+  Variable.Desc = desc
+)
 
-Previously, for my DACSS 603 final project, I had aggregated the previous year's data-set to the county level and assessed how home-ownership rate, college education rate, poverty rate, median household income of county, and percent of non-white households predicted food insecurity. I feel now that I have and will develop improved skills and knowledge to better assess this type of data and invert my research question to assess how some of these factors at an individual level predict home-ownership. The reason to do this is in part because there are a tremendous amount of food security variables in this dataset; additionally, a lot of these variables are conditional to one another. This makes it so that creating a predictive model for a variety of variables that are both interlinked and often have sparse responses (many of these will have \>50% "missing" responses that are not at random) can be quite difficult and cumbersome, whereas HETENURE has relatively fewer "missing" values (answered by \~80% of respondents), while still providing potentially useful predictions (do food insecurity measures have a predictive effect on home ownership). This project will be an expansion of my work in my previous semester, incorporating more food security measures and not relying on aggregation to construct models.
+Variable |>
+  gt() |>
+  tab_header(
+    title = md("**FSS 2023 Variables**"),
+    subtitle = "Outcome and predictor variables used in the homeownership analysis"
+  ) |>
+  cols_label(
+    Variable.Name = "Variable Name",
+    Variable.Desc = "Description"
+  ) |>
+  cols_width(
+    Variable.Name ~ px(220),
+    Variable.Desc ~ px(480)
+  ) |>
+  tab_style(
+    style = cell_text(weight = "bold", font = "monospace", size = "small"),
+    locations = cells_body(columns = Variable.Name)
+  ) |>
+  tab_style(
+    style = cell_fill(color = "#E8F0FE"),
+    locations = cells_body(rows = grepl("^Outcome", Variable.Desc))
+  ) |>
+  opt_row_striping() |>
+  tab_options(table.font.size = 13, data_row.padding = px(5)) |>
+  tab_source_note("Source: 2023 Food Security Supplement (FSS).")
+```
 
-Here are the following variables that we will be including in our analysis:
+{{< pagebreak >}}
 
 ## Home Ownership or HETENURE
 
@@ -258,7 +328,7 @@ FSS_2023 <- FSS_2023 |>
 
 ## HES9
 
-"The next questions are about the food eaten in your household in the last 12 months, since December of last year, and whether you were able to afford the food you need. In the last 12 months, since December of last year, did you ever run short of money and try to make your food or your food money go further?" 1 means Yes, 2 means no, -1 is blank, -2 Don't Know, -3 is Refused.
+This variable is the response to the following question: "The next questions are about the food eaten in your household in the last 12 months, since December of last year, and whether you were able to afford the food you need. In the last 12 months, since December of last year, did you ever run short of money and try to make your food or your food money go further?" 1 means Yes, 2 means no, -1 is blank, -2 Don't Know, -3 is Refused.
 
 ```{r checking-HES9}
 table(FSS_2023$HES9)
@@ -628,32 +698,47 @@ colSums(is.na(train))
 Now let's do some data visualization.
 
 ```{r barplot-HETENURE}
+#| label: fig-home-ownership-bar-chart
+#| fig-cap: "Distribution of Home Ownership in training set."
+#| fig-alt: "This figure shows the distribution for the outcome variable HETENURE, which is our measure for home ownership In our training data. There are 59390 home owners and 24189 non home owners in the training data."
 ggplot(train, aes(x = HETENURE)) +
   geom_bar(fill = "skyblue", color = "black") +
   labs(
-    title = "Home Ownership",
+    title = "Home Ownershp",
     x = "HETENURE",
     y = "Frequency"
   ) +
   theme_minimal() + 
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+    )
 ```
 
 It appears our outcome variable is a bit unbalanced. This should be taken into consideration when we build and interpret our model.
 
 ```{r barplot-RACE}
+#| label: fig-household-race-bar-chart
+#| fig-cap: "Distribution of Household Racial Makeup in training set."
+#| fig-alt: "This figure shows the distribution of household racial makeup for the training data. 63130 households were white only, with the remaining groups consisting of 20449 households."
 ggplot(train, aes(x = RACE)) +
   geom_bar(fill = "skyblue", color = "black") +
   labs(
-    title = "Frquency of Households Racial Makeup",
+    title = "Frequency of Households Racial Makeup",
     x = "RACE",
     y = "Frequency"
   ) +
   theme_minimal()+
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+    )
 ```
 
 ```{r barplot-Education}
+#| label: fig-education-bar-chart
+#| fig-cap: "Distribution of highest level of education attained in households for the training set."
+#| fig-alt: "This plot shows the distribution of education attainment for each household; notably, it shows the highest level of education attained."
 ggplot(train, aes(x = Education)) +
   geom_bar(fill = "skyblue", color = "black") +
   labs(
@@ -662,22 +747,33 @@ ggplot(train, aes(x = Education)) +
     y = "Frequency"
   ) +
   theme_minimal()+
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+    )
 ```
 
 ```{r barplot-HES9}
+#| label: fig-not-enough-food-bar-chart
+#| fig-cap: "Distribution of households reporting not having enough food at some point in the last 12 months in the training set."
+#| fig-alt: "This plot shows the training data distribution for HES9: did you not have enough food to feed yourself and/or your household at some point in the last 12 months."
 ggplot(train, aes(x = HES9)) +
   geom_bar(fill = "skyblue", color = "black") +
   labs(
-    title = "Households Didn't Have Enough Food",
+    title = "Households Didn't Have Enough Food, Last 12 months.",
     x = "HES9",
     y = "Frequency"
   ) +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
 ```{r barplot-Poor}
+#| label: fig-poor-households-bar-chart
+#| fig-cap: "Distribution of poor households in the training set."
+#| fig-alt: "This plot shows the training data distribution for poor households in the training set. Poor households are defined as being at or below 185% of the poverty rate."
 ggplot(train, aes(x = Poor)) +
   geom_bar(fill = "skyblue", color = "black") +
   labs(
@@ -686,42 +782,56 @@ ggplot(train, aes(x = Poor)) +
     y = "Frequency"
   ) +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
 Let's look at the balanced_meals variable, but we'll filter out "Missing", as it will dominate our plot.
 
 ```{r barplot-balanced-meals}
+#| label: fig-balanced-meals-bar-chart
+#| fig-cap: "Frequency of not having balanced meals for households in the training set."
+#| fig-alt: "This plot shows the training data distribution for frequency of not having balanced meals for households in the training data. There wer 26142 non-missing responses, with 17691 households reporting 'Never true'."
 ggplot(subset(train, balanced_meals != "Missing"), aes(x = balanced_meals)) +
   geom_bar(fill = "skyblue", color = "black") +
   labs(
-    title = "How Often Households Didn't Have Balanced Meals",
+    title = "How Often Households Didn't Have Balanced Meals (26142 responses)",
     x = "Balanced Meals",
     y = "Frequency"
   ) +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
 We will do the same with Skipped_Meals, filtering "No Response" out to view the other categories.
 
 ```{r barplot-skipped-meals}
+#| label: fig-skipped-meals-bar-chart
+#| fig-cap: "Frequency of skipping meals for households in the training set."
+#| fig-alt: "This plot shows the training data distribution for skipped meals for households in the training data. There were 12471 non-missing responses, with 8200 households reporting 'No'."
 ggplot(subset(train, Skipped_Meals != "No Response"), aes(x = Skipped_Meals)) +
   geom_bar(fill = "skyblue", color = "black") +
   labs(
-    title = "How Often Households Skipped Meals",
+    title = "How Often Households Skipped Meals (12471 responses).",
     x = "Skipped Meals",
     y = "Frequency"
   ) +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))
 
 ```
 
 Now, let's look at box-plots of our numeric variables.
 
 ```{r box-plot-numeric}
-
+#| label: fig-money-spent-food-box-plot
+#| fig-cap: "Box plot for household expenditure on food from various sources in the training set."
+#| fig-alt: "This plot shows the training data distribution for food expenditures for households. This plot shows the distribution for money spent at grocery stores, specialty/other markets, and restaurants, as well as how much more or less households could spend to have enough food."
 Expenditure <- train %>%
   pivot_longer(
     cols = c(money_spent_grocery, 
@@ -740,7 +850,10 @@ ggplot(Expenditure, aes(x = Spend_Type, y = Money_Spent)) +
     y = "Money Spent (USD)"
   ) +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+    )
 ```
 
 Now, let's take a look at our correlation table for these numeric variables.
@@ -757,31 +870,49 @@ cor(train[, c("money_spent_grocery",
 None of these variables seem particularly correlated with one another, so we can proceed with including them in our dataset.
 
 ```{r HETENURE-money-grocery-plot}
+#| label: fig-grocery-budget-home-ownership-violin-plot
+#| fig-cap: "Distribution of household grocery budgets vs. home ownership."
+#| fig-alt: "This plot shows the distribution of weekly grocery budgets for households that are home owners vs non-home owners."
 ggplot(data = train, aes(x = HETENURE, y = money_spent_grocery)) + 
   geom_violin() + 
   labs(x = "Home-Ownership", 
        y = "Amount spent weekly at grocery stores") + 
-  ggtitle("Home-Ownership vs. Weekly grocery budget")
+  ggtitle("Home-Ownership vs. Weekly grocery budget") +
+  theme(
+    plot.title = element_text(hjust = .5)
+  )
 ```
 
 We see that Home Owners have a very high frequency of spending about 200 USD, and spend at a slightly higher frequency \>200 USD, while non home owners seem to spend less overall, but most frequency spend around 200 USD.
 
 ```{r}
+#| label: fig-other-market-home-ownership-violin-plot
+#| fig-cap: "Distribution of other market expenditure vs. home ownership."
+#| fig-alt: "This plot shows the distribution of other market expenditures for households that are home owners vs non-home owners."
 ggplot(data = train, aes(x = HETENURE, y = money_spent_other_mart)) + 
   geom_violin() + 
   labs(x = "Home-Ownership", 
        y = "Amount spent weekly at other markets") + 
-  ggtitle("Home-Ownership vs. Weekly grocery budget")
+  ggtitle("Home-Ownership vs. Other market expenditures.") +
+  theme(
+    plot.title = element_text(hjust = .5)
+  )
 ```
 
 Home Owners appear to have a slightly larger frequency of higher spending values (\>100 USD), but otherwise, the two cases look very similar.
 
 ```{r violin-plot-HETENURE-restaurant}
+#| label: fig-restaurant-budget-home-ownership-violin-plot
+#| fig-cap: "Distribution of weekly restaurant budget vs. home ownership."
+#| fig-alt: "This plot shows the distribution of weekly restaurant expenditures for households that are home owners vs non-home owners."
 ggplot(data = train, aes(x = HETENURE, y = money_spent_restaurant)) + 
   geom_violin() + 
   labs(x = "Home-Ownership", 
        y = "Amount spent weekly at restaurants") + 
-  ggtitle("Home-Ownership vs. Weekly grocery budget")
+  ggtitle("Home-Ownership vs. Weekly Restaurant Budget") +
+  theme(
+    plot.title = element_text(hjust = .5)
+  )
 ```
 
 Home-owners have a much higher frequency of spending about 50 USD at restaurants, with higher frequency of greater spending as well. Non-home owners seem to spend less on average.
@@ -789,11 +920,17 @@ Home-owners have a much higher frequency of spending about 50 USD at restaurants
 Now, let's compare how much more or less people think they need/could spend on food with home-ownership.
 
 ```{r violin-plot-HETENURE-enough-food}
+#| label: fig-getenoughfood-home-ownership-violin-plot
+#| fig-cap: "Distribution for amount needed to get enough food for household vs. home ownership."
+#| fig-alt: "This plot shows the distribution for money needed to get enough food for households that are home owners vs non-home owners."
 ggplot(data = train, aes(x = HETENURE, y = money_enough_food)) + 
   geom_violin() + 
   labs(x = "Home-Ownership", 
        y = "Amount more to get enough food (negative values means spend less") +
-  ggtitle("Home-Ownership vs. Weekly grocery budget")
+  ggtitle("Home-Ownership vs. Weekly grocery budget") +
+  theme(
+    plot.title = element_text(hjust = .5)
+  )
 ```
 
 More home owners feel they are spending just enough, while more non home owners seem to feel they need to spend more.
@@ -801,10 +938,17 @@ More home owners feel they are spending just enough, while more non home owners 
 Let's use Bar charts to look at our categorical data and its relationships with our outcome variable.
 
 ```{r bar-chart-HETENURE-RACE}
+#| label: fig-race-home-ownership-bar-chart
+#| fig-cap: "Household racial makeup of home owners/non-home owners."
+#| fig-alt: "This plot shows the household racial makeup distribution for home owners vs non-home owners."
 ggplot(train, aes(x = factor(HETENURE), fill = factor(RACE))) +
   geom_bar(position = "stack") + 
   labs(x = "Home Ownership", fill = "RACE") +
-  theme_minimal()
+  theme_minimal() +
+  ggtitle("Household Racial makeup vs. Home Ownership") +
+  theme(
+    plot.title = element_text(hjust = .5)
+  )
 ```
 
 Black home-owners and non-homeowners appear to be about the same frequency. Let's take a look at the frequency table of this.
@@ -819,11 +963,20 @@ For White and Asian only households, there is a large disparity between home own
 Let's compare Education and HETENURE.
 
 ```{r bar-chart-HETENURE-Education}
+#| label: fig-education-attainment-home-ownership-bar-chart
+#| fig-cap: "Distribution of highest education attainment vs. home ownership."
+#| fig-alt: "This plot shows the distribution of educational attainment for households that are home owners vs non-home owners."
+
+library(viridis)
 ggplot(train, aes(x = factor(HETENURE), fill = factor(Education))) +
-  geom_bar(position = "dodge") + 
+  geom_bar(position = "stack") + 
+  scale_color_viridis_d(option = "magma") +
   labs(x = "Home Ownership", y = "Count", fill = "Education") +
+  ggtitle("Education vs. Home Ownership.") +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))  
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))  
 ```
 
 Interestingly, individuals with high school or less education have the highest frequency in both categories. This may be because they are the largest category in the Education variable. Additionally, while earnings may be lower, they also don't have to deal with student loan debt.
@@ -838,11 +991,19 @@ as.data.frame(table(train$HETENURE, train$Education))
 Let's compare our variable Poor with HETENURE now
 
 ```{r bar-chart-HETENURE-POOR}
+#| label: fig-poor-households-home-ownership-bar-chart
+#| fig-cap: "Distribution of poor households vs. home ownership."
+#| fig-alt: "This plot shows the distribution of poor households (<=185% poverty rate) for households that are home owners vs non-home owners."
+
 ggplot(train, aes(x = HETENURE, fill = Poor)) +
-  geom_bar(position = "dodge") +  # position "dodge" places bars side by side
+  geom_bar(position = "stack") +  
+  scale_color_viridis_d(option = "magma") +
   labs(x = "Home Ownership", y = "Count", fill = "Poor") +
+  ggtitle("Poor Households vs. Home Ownership.") +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
 It's pretty clear that there is a relationship between being "poor" and home ownership. For non-homeowners, there's a near 50/50 split between being poor and not poor.
@@ -850,11 +1011,19 @@ It's pretty clear that there is a relationship between being "poor" and home own
 Let's check out HES9 and HETENURE
 
 ```{r bar-chart-HES9-HETENURE}
+#| label: fig-not-enough-food-home-ownership-bar-chart
+#| fig-cap: "Distribution of households with not enough food in the last 12 months vs. home ownership."
+#| fig-alt: "This plot shows the distribution of households that didn't have enough food in the last 12 months that are home owners vs non-home owners."
+
 ggplot(train, aes(x = HETENURE, fill = HES9)) +
-  geom_bar(position = "dodge") +  
+  geom_bar(position = "stack") + 
+  scale_color_viridis_d(option = "magma") +
   labs(x = "Home Ownership", y = "Count", fill = "Run Short on Food/Money for Food") +
+  ggtitle("Not Enough Food vs. Home Ownership.") +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
 Again, there is a clear relationship between home-ownership and HES9, where Home Owners are much less likely to have run short on food/money for food.
@@ -862,14 +1031,18 @@ Again, there is a clear relationship between home-ownership and HES9, where Home
 Now, let's look at our bar chart comparing balanced_meals and HETENURE, excluding "Missing" responses as they are the most common.
 
 ```{r balanced-HETENURE-exclude-Missing-plot}
+#| label: fig-balanced-meals-home-ownership-bar-chart
+#| fig-cap: "Distribution of households that didn't have balanced meals vs. home ownership."
+#| fig-alt: "This plot shows the distribution of households that didn't have balanced meals in the last 12 months/last 30 days that are home owners vs non-home owners."
 ggplot(subset(train, balanced_meals != "Missing"), 
        aes(x = factor(HETENURE), 
            fill = factor(balanced_meals))) +
-  geom_bar(position = "dodge") +  
+  geom_bar(position = "stack") +
+  scale_color_viridis_d() +
   labs(x = "Home Ownership", y = "Count", fill = "Balanced Meals") +
+  ggtitle("Balanced Meals vs. home ownership.") +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-  scale_fill_manual(values = c("blue", "red", "green", "orange")) 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
 ```
 
@@ -878,14 +1051,20 @@ It appears that Home Owners are much more likely to never not have balanced meal
 Finally, let's assess the relationship between Skipped_Meals and HETENURE (Removing "No Response" as it is the most common response).
 
 ```{r bar-chart-skipped-meals-HETENURE-subset}
+#| label: fig-skipped-meals-home-ownership-bar-chart
+#| fig-cap: "Distribution of households that skipped meals vs. home ownership."
+#| fig-alt: "This plot shows the distribution of households that skipped meals in the last 12 months/last 30 days that are home owners vs non-home owners."
 ggplot(subset(train, Skipped_Meals != "No Response"), 
        aes(x = factor(HETENURE), 
            fill = factor(Skipped_Meals))) +
-  geom_bar(position = "dodge") +  
+  geom_bar(position = "stack") +
+  scale_color_viridis_d(option = "magma") +
   labs(x = "Home Ownership", y = "Count", fill = "Skipped Meals") +
+  ggtitle("Skipped Meals vs. Home Ownership.") +
   theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-  scale_fill_manual(values = c("blue", "red", "green", "orange")) 
+  theme(
+    plot.title = element_text(hjust = .5),
+    axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
 Similar to balanced_meals, both groups have high rates of No, with only a small difference between the two. Interestingly, the Yes but not last 30 days is almost identical for both groups, and the difference in Nos between the two groups seemed to have gone to the Last 30 Days for the Not Home Owners.
@@ -906,11 +1085,11 @@ From this, I believe that an ROC-AUC will be the best metric we can use to evalu
 
 This is also informed by the models we will be selecting for our data which are:
 
-Gradient Boosting Machine
+**Gradient Boosting Machine**
 
-Logistic Regression
+**Logistic Regression**
 
-SVM (with probability estimates enabled)
+**SVM (with probability estimates enabled)**
 
 For ROC-AUC, we want a value greater than .5 (which would be random guessing), and ideally a value greater than .7.
 
@@ -998,6 +1177,7 @@ save(log_test, file = "log_test.RDATA")
 ```
 
 ```{r eval-model-log}
+#| echo: False
 log_test |>
   roc_auc(truth = HETENURE,
           `.pred_Home OWner`) 
@@ -1006,11 +1186,35 @@ roc_auc_log <- roc_auc(log_test, truth = HETENURE, `.pred_Home OWner`)$.estimate
 roc_auc_list[["Logistic Regression"]] <- roc_auc_log
 ```
 
+```{r log-reg-roc-auc-plot}
+#| label: fig-log-reg-roc-auc-plot
+#| fig-cap: "ROC-AUC plot for the logistic regression model."
+#| fig-alt: "This plot shows the ROC-AUC curve for the logistic regression model. The ROC-AUC score was .688."
+#| echo: False
+#| output: False
+roc_log <- log_test |>
+  roc_curve(truth = HETENURE, `.pred_Home OWner`)
+
+log_roc_plot <- ggplot(roc_log, 
+       aes(x = 1 - specificity, y = sensitivity)) + 
+  geom_ribbon(aes(ymin = 0, ymax = sensitivity), fill = "#4E79A7", alpha = .3) + 
+  geom_path(color = "#4E79A7", linewidth = 1) + 
+  geom_abline(linetype = "dashed", color = "grey50") + 
+  coord_equal() +
+  labs(
+    title = "ROC Curve: LR",
+    subtitle = paste0("ROC-AUC = ", round(roc_auc_log, 3)),
+    x = "False Positive Rate",
+    y = "True Positive Rate"
+  ) + 
+  theme_minimal()
+
+log_roc_plot
+```
+
 ## SVM
 
 For our SVM, we will also tune the cost() parameter. The cost parameter controls the trade-off of maximizing the margin and minimizing the classification error. We will normalize our numeric variables (besides the indicators), and dummy our categorical predictors. We will also apply PCA to our recipe, and analyze our scree plot.
-
-Note: I changed my cross-validation folds to 3, my tuning was running for a very long time. Additionally, I applied a sampling observation to our training data (10% of responses, or 8358 observations). The pros of this is improved tuning capabilities, but our model performance can possible suffer. This trade-off is acceptable to reduce computational expense.
 
 ```{r set-up-SVM-recipe-model-grid-workflow}
 
@@ -1018,11 +1222,12 @@ set.seed(141)
 train_sample <- train |>
   sample_frac(.1) #8358 observations
 
-svm_rec <- recipe(HETENURE ~ ., data = train_sample) |>
+svm_rec <- recipe(HETENURE ~ ., data = train) |>
   step_normalize(money_spent_grocery, money_spent_other_mart, 
                  #Don't want to normalize indicator variables
                  money_spent_restaurant, money_enough_food) |>
   step_dummy(all_factor_predictors()) |>
+  step_zv(all_predictors()) |>
   step_pca(all_predictors(),
            id = "pca",
            keep_original_cols = TRUE,
@@ -1040,6 +1245,9 @@ svm_model <- svm_rbf(
 Now, let's view our scree plot.
 
 ```{r view-scree-plot}
+#| label: fig-pca-scree-plot
+#| fig-cap: "Scree Plot for evaluating PCA applied to our SVM."
+#| fig-alt: "This plot shows the scree plot used to determine the number of PCA components used for our SVM model. THere is a bulge around 7 components, which informs the decision to use 7 components."
 pve <- tidy(svm_rec, id = "pca", type = "variance") |>
 filter(terms == "variance")
 
@@ -1052,13 +1260,13 @@ labs(x = "Component", y = "Percent Variance Explained", title = "Scree Plot") +
 theme_bw()
 ```
 
-From this scree plot, we can see a bit of a strange shape, with a bulge where the elbow occurs at around Component 5. From this, we will retain 5 of the components.
+From this scree plot, we can see a bulge where the elbow occurs at around Component 7. From this, we will retain 7 of the components.
 
-Let's look at the components more directly
+Let's look at the components more directly:
 
 ```{r svm-pca-component-view}
 pca_comp <- tidy(svm_rec, id = "pca", type = "coef") |>
-filter(component %in% c("PC1", "PC2", "PC3", "PC4", "PC5")) |>
+filter(component %in% c("PC1", "PC2", "PC3", "PC4", "PC5", "PC6", "PC7")) |>
 pivot_wider(names_from = component, values_from = value)
 ```
 
@@ -1066,18 +1274,17 @@ pivot_wider(names_from = component, values_from = value)
 pca_comp
 ```
 
-We see that Skipped_Meals_No.Response, unknown_HESS4, and RACE_White.Only have a very strong negative correlation with PC1, while money_enough_food has a positive correlation with PC1. money_spent_restaurant, money_spent_grocery, and money_spent_other_mart have a strong negative correlation with PC2, and money_enough_food, Poor_Poor, and Education_High.School.or.Less have a strong positive correlation with PC2. Overall, we notice that money_enough_food (all principal components), money_spent_other_mart (PC2, PC3, and PC5), money_spent_grocery (PC2, PC3, PC4, PC5), RACE_White.Only (PC1, PC3, PC4, and PC5), Poor.Poor (PC2, PC4, PC5), and Skipped_Meal.No.Response (PC1, PC3, PC5) have high correlations with multiple principal components.
-
 Now, let's recreate our recipe, tune our cost parameter, and fit our model.
 
 ```{r svm_rec_2-model-grid-tune-workflow}
-svm_rec_2 <- recipe(HETENURE ~ ., data = train_sample) |>
+svm_rec_2 <- recipe(HETENURE ~ ., data = train) |>
   step_normalize(money_spent_grocery, money_spent_other_mart, 
                  #Don't want to normalize indicator variables
                  money_spent_restaurant, money_enough_food) |>
   step_dummy(all_factor_predictors()) |>
+  step_zv(all_predictors()) |>
   step_pca(all_predictors(),
-           num_comp = 5,
+           num_comp = 7,
            keep_original_cols = TRUE,
            ) 
 
@@ -1085,15 +1292,16 @@ svm_workflow <- workflow() %>%
   add_model(svm_model) %>%
   add_recipe(svm_rec_2)
 set.seed(231)
-folds_svm <- vfold_cv(train_sample, v = 3)
+folds_svm <- vfold_cv(train_sample, v = 6)
 ```
 
 ```{r tune-grid-svm}
 #| eval: FALSE
 #| echo: TRUE
 
-cost_param <- parameters(cost(range = c(-3, 3)))
-cost_grid <- grid_regular(cost_param, levels = 3, trans = "log10") 
+cost_param <- cost(range = c(-3, 3), trans = scales::log10_trans())
+
+cost_grid <- grid_regular(cost_param, levels = 3)
 #making gird coarser to reduce computation time.
 plan(multisession)
 tune_svm <- tune_grid(
@@ -1108,39 +1316,12 @@ plan(sequential)
 save(tune_svm, file = "tune_svm.RDATA")
 ```
 
-We see a strange error (won't appear in rendered document due to eval: FALSE and loading grid afterwards)
-
-```         
-! Fold2: preprocessor 1/1, model 1/3: Variable(s) `' constant. Cannot scale data.
-```
-
-let's take a moment to investigate.
-
-```{r}
-
-fold_2_data <- folds_svm$splits[[2]] |>
-  analysis()
-constant_vars <- sapply(fold_2_data, 
-                        function(x) length(unique(x)) == 1)
-
-print(constant_vars)
-```
-
-The only constant variable per the above is unknown_HESSM4, which is an indicator variable. This variable is very sparse, so it is possible that our fold only has one value of it. Let's double check this.
-
-```{r}
-table(train$unknown_HESSM4)
-table(fold_2_data$unknown_HESSM4)
-```
-
-This makes sense considering we are only trying to indicate instances of people not answering HESSM4 when HESS4 has been answered; we can ignore this warning.
-
 ```{r collect-best-metrics-svm}
 collect_metrics(tune_svm) |> 
   arrange(desc(mean))
 ```
 
-Now let's fit our best workflow on the training data and see how it performs on the test data. We will save our workflows to a file for easy use later on (computationally expensive)
+Now let's fit our best workflow on the training data and see how it performs on the test data. We will save our workflows to a file for easy use later on (computationally expensive).
 
 ```{r eval-svm fit-train-test-data}
 #| eval: FALSE
@@ -1162,7 +1343,7 @@ save(svm_test, file = "svm_test.RDATA")
 ```
 
 ```{r eval-model-svm}
-
+#| echo: False
 svm_test |>
   roc_auc(truth = HETENURE,
           `.pred_Home OWner`) 
@@ -1173,9 +1354,35 @@ roc_auc_svm <- roc_auc(svm_test,
 roc_auc_list[["Support Vector Machine"]] <- roc_auc_svm
 ```
 
+```{r svm-roc-auc-plot}
+#| label: fig-svm-roc-auc-plot
+#| fig-cap: "ROC-AUC plot for the SVM model."
+#| fig-alt: "This plot shows ROC-AUC curve for the SVM model. The ROC-AUC score was .639."
+#| echo: False
+#| output: False
+roc_svm <- svm_test |>
+  roc_curve(truth = HETENURE, `.pred_Home OWner`)
+
+svm_roc_plot <- ggplot(roc_svm, 
+       aes(x = 1 - specificity, y = sensitivity)) + 
+  geom_ribbon(aes(ymin = 0, ymax = sensitivity), fill = "#4E79A7", alpha = .3) + 
+  geom_path(color = "#4E79A7", linewidth = 1) + 
+  geom_abline(linetype = "dashed", color = "grey50") + 
+  coord_equal() +
+  labs(
+    title = "ROC Curve: SVM",
+    subtitle = paste0("ROC-AUC = ", round(roc_auc_svm, 3)),
+    x = "False Positive Rate",
+    y = "True Positive Rate"
+  ) + 
+  theme_minimal()
+
+svm_roc_plot
+```
+
 ## Gradient Boosting Machine
 
-For our gradient boosting machine, we will use a grid search for our parameters (Bayes iterative search will most certainly take too long)
+For our gradient boosting machine, we will use a grid search for our parameters.
 
 ```{r set-up-recipe-model-grid-workflow}
 gbm_rec <- recipe(HETENURE ~ ., data = train) 
@@ -1233,12 +1440,37 @@ save(gbm_test, file = "gbm_test.RDATA")
 ```
 
 ```{r eval-gbm}
-
+#| echo: False
 gbm_test |>
   roc_auc(truth = HETENURE,
           `.pred_Home OWner`) 
 roc_auc_gbm <- roc_auc(gbm_test, truth = HETENURE, `.pred_Home OWner`)$.estimate
 roc_auc_list[["Gradient Boosting Machine"]] <- roc_auc_gbm
+```
+
+```{r plot-gbm-roc-auc}
+#| label: fig-gbm-roc-auc-plot
+#| fig-cap: "ROC-AUC plot for GBM Model."
+#| fig-alt: "This plot shows ROC-AUC curve for the GBM Model. The ROC-AUC score was .8."
+#| echo: False
+#| output: False
+roc_gbm <- gbm_test |>
+  roc_curve(truth = HETENURE, `.pred_Home OWner`)
+
+gbm_roc_plot <- ggplot(roc_gbm, 
+       aes(x = 1 - specificity, y = sensitivity)) + 
+  geom_ribbon(aes(ymin = 0, ymax = sensitivity), fill = "#4E79A7", alpha = .3) + 
+  geom_path(color = "#4E79A7", linewidth = 1) + 
+  geom_abline(linetype = "dashed", color = "grey50") + 
+  coord_equal() +
+  labs(
+    title = "ROC Curve: GBM",
+    subtitle = paste0("ROC-AUC = ", round(roc_auc_gbm, 3)),
+    x = "False Positive Rate",
+    y = "True Positive Rate"
+  ) + 
+  theme_minimal()
+gbm_roc_plot
 ```
 
 # Model Comparison
@@ -1247,15 +1479,16 @@ roc_auc_list[["Gradient Boosting Machine"]] <- roc_auc_gbm
 
 First, let's compare our roc-auc scores for our models.
 
-```{r}
-print(roc_auc_list)
+```{r roc-auc-side-by-side}
+#| label: roc-auc-plot-side-by-side
+#| fig-cap: "Model ROC-AUC curves shown side by side. In order: Logistic Regression, SVM, and GBM."
+#| fig-alt: "This plot shows the three ROC-AUC curves for our models side by side for comparison. The logistic regression model scored .689, the SVM scored .639, and the GBM scored .8."
+
+library(patchwork)
+log_roc_plot | svm_roc_plot | gbm_roc_plot
 ```
 
-We see that the Logistic regression model scored .688 for predicting home ownership, which when we consider our data proportions (Home Owners make up 71.06% of respondents for HETENURE) means it actually is predicting worse than simply picking the majority class.
-
-Our SVM scored .642, which is much worse than simply picking the majority class. This makes sense when we consider that our model was trained on 10% of our training data and fit on 50% of the training data; this was done due to the computational expense, but as a result we got a worse model out of it.
-
-Conversely, we see that the GBM model scored \~.8 for predicting home ownership, which means it has an 80% chance of successfully predicting home owners for our outcome variable HETENURE. This is a very strong result, and of our 3 models, was the most robustly tuned and required the least preprocessing, along with cross validating the most models.
+The best performing model was the gradient boosting machine with a score of .8; this suggests the GBM is a strong discriminant (reliably differentiates between home owners and non-home owners). Comparatively, the scores of .689 and .636 for the logistic regression and SVM model suggest the models are more modest discriminants. The SVM's lower score may be indicative of the trade-offs of PCA (not using the original variables but components for example) as well as only tuning the cost parameter (SVM is computationally expensive). However, all three models are significantly better at assigning home ownership than random chance.
 
 ## Train Test Model Performance Comparison
 
@@ -1270,9 +1503,9 @@ log_train_preds <- predict(log_best_workflow, train, type = "prob") |>
 
 
 svm_train_preds <- predict(svm_best_workflow, 
-                           train_sample, 
+                           train, 
                            type = "prob") |>
-  bind_cols(truth = train_sample$HETENURE)
+  bind_cols(truth = train$HETENURE)
 
 gbm_train_preds <- predict(gbm_best_workflow, 
                            train, 
@@ -1378,11 +1611,11 @@ print(train_test_comp)
 
 As expected, the minor_class_roc = 1 - major_class_roc.
 
-From this, we see that the Logistic Regression compares about the same between train and test, suggesting that there isn't concerns about overfitting/underfitting; however, as mentioned earlier, it overall performs poorly at predicting home ownership.
+From this, we see that the Logistic Regression compares about the same between train and test, suggesting that there isn't concerns about overfitting/underfitting.
 
-For the SVM, there seems to be mild overfitting. We also know that its performance is the lowest overall, so it appears that either the SVM is not properly tuned or it struggles with the structure of our data.
+For the SVM, there seems to be mild overfitting. We also know that its performance, while decent, is the lowest overall; this model will need to be refined.
 
-For our GBM, we see that there are clear concerns regarding overfitting, something that this model type is prone to. However, we still see that the model performs quite well across both train and test data, so despite these concerns, it is still our best overall performing model.
+For our GBM, we see there are mild concerns regarding overfitting, something that this model type is prone to. However, we still see that the model performs very reliably across both train and test data, and the gap between the training and test roc-auc score is relatively small, further showing that the GBM was the best performing model.
 
 ## Cross-Validation Metrics
 
@@ -1408,7 +1641,7 @@ save(log_cv_results, file = "log_cv_results.RDATA")
 #| echo: TRUE
 plan(multisession)
 svm_cv_fit <- fit_resamples(svm_best_workflow, 
-                            resamples= folds_svm)
+                            resamples= folds)
 plan(sequential)
 
 svm_cv_results <- svm_cv_fit |> 
@@ -1433,29 +1666,38 @@ gbm_cv_results <- gbm_cv_fit |>
 save(gbm_cv_results, file = "gbm_cv_results.RDATA")
 ```
 
-```{r compare-cv-metrics}
-log_cv_results |>
-  select(`id`, 
-         `.metric`, 
-         `.estimate`) |>
-  print()
+```{r table-cv-folds-roc-auc}
+#| echo: FALSE
+#| label: tbl-cv-folds-roc-auc
+#| tbl-cap: "Comparison of ROC-AUC scores for each model applied to each cross validation fold (6 folds)."
+#| tbl-alt: "This table shows the ROC-AUC score for each cross validation fold after applying our tuned models to them. This was done to examine possibilities of over or underfitting: from this, only the SVM appears a bit underfit."
+library(dplyr)
+library(tidyr)
+library(gt)
 
-svm_cv_results |>
-  select(`id`, 
-         `.metric`, 
-         `.estimate`) |>
-  print()
-
-gbm_cv_results |>
-  select(`id`,
-         `.metric`, 
-         `.estimate`) |>
-  print()
+bind_rows(
+  log_cv_results |> mutate(Model = "Logistic Regression"),
+  svm_cv_results |> mutate(Model = "SVM (PCA)"),
+  gbm_cv_results |> mutate(Model = "Gradient Boosting")
+) |>
+  select(id, Model, .estimate) |>
+  pivot_wider(names_from = Model, values_from = .estimate) |>
+  rename(Fold = id) |>
+  gt() |>
+  fmt_number(columns = -Fold, decimals = 3) |>
+  grand_summary_rows(
+    columns = -Fold,
+    fns = list(Mean = ~mean(.)),
+    fmt = ~ fmt_number(., decimals = 3)
+  ) |>
+  tab_header(title = md("**Cross-Validation ROC-AUC by Model**")) |>
+  tab_source_note("ROC-AUC across 6 cross-validation folds.") |>
+  cols_align(align = "center", columns = -Fold)
 ```
 
-Based on the above, it seems that our logistic regression model has quite low variance. All the values are close together, but with the caveat that the model doesn't perform particularly well. This suggests that the logistic regression model is a little underfit, and could possibly benefit from a more complex model with a little more variance.
+From the cross-validation folds and the training/test roc-auc scores, the logistic regression model shows no sign of overfitting; additionally, it performs quit robustly, indicating a well tuned model.
 
-For our SVM, we know that it is poorly performing, but its variance is also quite low (though greater than our logistic regression model). This also suggests the model is underfit; to remedy this, we could try including more PCA components (6 or 7) or increasing the number of folds in our cross validation. We also could make our grid tuning more fine and performed on a larger training data sample, but need to be mindful on computational expense.
+For our SVM, from the training data ROC score (.668), the stability of the roc-auc scores for all 6 folds (between .638 - .654) it appears that our model is underfit, but in the sense that it is oversimplified/not tuned enough; the PCA may be removing too much information and limiting the predictive capability.
 
 As for our GBM, it is our best performing model and seems to have very strong predictive ability, and it has low variation. This suggests this model has a strong balance between bias and variance; it may be a little overfit based on the ROC_AUC comparison, but this seems to be our most robust model.
 
@@ -1463,6 +1705,6 @@ As for our GBM, it is our best performing model and seems to have very strong pr
 
 The ethical implications for this project are particularly in its generalizability, both from the demographics of our variables, and the feature selection. Our demographics are data is encumbered due to it assessing households; this results in a form of dimension reduction where PTDTRACE (original RACE variable) refers to the racial makeup of the households, PEEDUCA (original Education variable) refers to the highest level of education achieved in the household, and our food security measures ask about the experience of the household (someone in it). This is lacking specificity, so it can be used to describe our households, but can't be extrapolated beyond that. These variables are then further reduced by category and variable consolidation (example: money_spent_grocery consolidates HESH2 and HESHM2 consolidate into Skipped_Meals. While we took steps to reduce this with indicator variables, these are in a sense dummy variables for NA values, and with the addition of step_dummy() for our SVM and Logistic Regression can result in reduced generalizability. Furthermore, since many of our food security variables have large number of "missing" data due to lack of need to answer certain questions, it is difficult to extrapolate predictions.
 
-Additionally, when we assess the frequencies of our variables, we notice that our demographics are primarily white White Only Households, with the rest of the categories having relatively few observations (\~20,000 not white only households). We also notice lots of "missing" values in both POOR and Education, where "Unknown" is the second largest category. It is possible the model associates white households with home-ownership.
+Additionally, when we assess the frequencies of our variables, we notice that our respondents are primarily White Only Households, with the rest of the categories having relatively few observations (\~20,000 not white only households). We also notice lots of "missing" values in both POOR and Education, where "Unknown" is the second largest category. These imbalances may reinforce the model to bias/overrate certain criteria (more likely to select a white household as being home owners without incorporating their education level or income).
 
 However, from a perspective of harm, I don't believe these models are cause for concern. None of the used information is identifiable, and as discussed earlier, it has limited generalizability. These models can be useful as exploratory predictions and as suggestion and guidance for further analyses with this dataset, or more focused data.
