@@ -15,6 +15,8 @@ This project seeks to predict home-ownership using several demographic and food 
 - bonsai
 - future
 - recipes
+- viridis
+- patchwork
 
 ## Highlights
 - Extensive Data Cleaning and Transformation of missing and linked categorical/numerical variables.
@@ -28,5 +30,9 @@ Evaluated all three models with ROC-AUC (unbalanced outcome variable)
 Compared train/test performance as well as evaluated on each cross-validation fold.
 Overall, best performing model is GBM.
 
-## How to access
-Much of the analysis is quite computationally heavy (particularly SVM). To replicate analysis, download the FSS_Home_Ownership_Project.qmd and the Analysis_RDATA_files.zip.
+## How to access/replicate
+Much of the analysis is quite computationally heavy (particularly SVM). To replicate analysis, download the FSS_Home_Ownership_Project.qmd and the Models folder. 
+
+### Full Writeup:
+[HTML](https://mascot2018.github.io/FSS-Home-Ownership-Prediction-Project/index.html)
+[PDF](https://github.com/Mascot2018/FSS-Home-Ownership-Prediction-Project/blob/master/index.pdf)
