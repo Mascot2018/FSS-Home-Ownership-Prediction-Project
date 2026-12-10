@@ -1,7 +1,9 @@
 ---
 title: "Predicting Home Ownership using the CPS-FSS Dataset"
 author: "Kaushik Suryanarayanan"
-format: pdf
+format: 
+  html:
+    embed-resources: true
 editor: visual
 ---
 
