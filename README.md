@@ -34,5 +34,5 @@ Overall, best performing model is GBM.
 Much of the analysis is quite computationally heavy (particularly SVM). To replicate analysis, download the FSS_Home_Ownership_Project.qmd and the Models folder. 
 
 ### Full Writeup:
-[HTML](https://mascot2018.github.io/FSS-Home-Ownership-Prediction-Project/index.html)
-[PDF](https://github.com/Mascot2018/FSS-Home-Ownership-Prediction-Project/blob/master/index.pdf)
+[HTML](https://ksuryan1.github.io/FSS-Home-Ownership-Prediction-Project/index.html)
+[PDF](https://github.com/ksuryan1/FSS-Home-Ownership-Prediction-Project/blob/master/index.pdf)
